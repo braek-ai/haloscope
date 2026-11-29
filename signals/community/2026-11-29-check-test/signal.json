@@ -1,6 +1,6 @@
 {
   "number": 2,
-  "title": "A synthetic test of the candidate check",
+  "title": "A synthetic Axion test of the check",
   "type": "report",
   "summary": "A test candidate made of synthetic text, opened to check the pull-request check. It is never merged.",
   "brief": "Write a one-page test report.",
