@@ -107,3 +107,9 @@ Sending a signal means you accept [TERMS.md](TERMS.md). The code here is MIT. Th
 **Taking the whole feed off braek.ai:** unpublish GitHub Pages (Settings → Pages). The page then shows only the team signals bundled with the site.
 
 **Monitoring:** the Watch workflow checks the feed every hour. Once the page is live, set the repository variable `SITE_FEED_URL` to `https://braek.ai/haloscope-data/feed.json`.
+
+**Fork workflows:** never click "Approve and run" on a pull request from a fork. The signal check runs without approval, on `pull_request_target`; a fork's own workflow could post a look-alike check.
+
+**Changing the rules:** before adding a type, feature or sector to `scripts/lib/rules.mjs`, add it to the site's parser (`website/src/features/haloscope/signals.ts` in braek-ai/BRAEK) and deploy that change. Until it is live, the site drops those signals.
+
+**New terms version:** add it to the end of `TERMS_VERSIONS`. Published signals keep the version they were sent with, and new signals must carry the newest.

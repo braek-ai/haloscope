@@ -3,7 +3,11 @@
 import { textProblems } from './text.mjs';
 import { imageInfo } from './image-size.mjs';
 
-export const TERMS_VERSION = 'haloscope-terms-v1';
+// Every version of TERMS.md a published signal may carry, oldest first. A signal stays under the
+// version it was sent with (TERMS.md section 8), so a new version is added here, never swapped in;
+// new signals must carry the newest (scripts/check-pr.mjs).
+export const TERMS_VERSIONS = ['haloscope-terms-v1'];
+export const TERMS_VERSION = TERMS_VERSIONS[TERMS_VERSIONS.length - 1];
 export const SOURCES = ['team', 'community'];
 export const TYPES = ['report', 'book', 'deck', 'code', 'analysis', 'image', 'agent'];
 export const EDITIONS = ['cloud', 'on-prem', 'cli'];
@@ -49,17 +53,21 @@ const MAKER_KEYS = new Set(['name', 'role', 'organization', 'sector', 'url']);
 const LINK_KEYS = new Set(['url', 'label']);
 
 // braek.ai's own copy rules, applied to what a maker writes: once BRAEK shows a signal, its words
-// read as BRAEK's. HARD fails the check; SOFT is flagged for the reviewer.
+// read as BRAEK's. HARD fails the check; SOFT is flagged for the reviewer. The compliance pairs are
+// SOFT in a maker's own name, role and organization ("HIPAA Compliance Officer" is a job title).
+const FRAMEWORK = String.raw`(?:hipaa|gdpr|fedramp|iso\s*-?\s*27001|pci(?:[\s-]*dss)?|cmmc|itar|ccpa)`;
 const HARD = [
   { re: /\baxion\b/i, why: 'the product is spelled AEXION' },
   { re: /\bsoc\s*-?\s*[12]\b/i, why: 'no SOC 2 or audit claims' },
   {
-    re: /\b(?:hipaa|gdpr|fedramp|iso\s*-?\s*27001|pci(?:[\s-]*dss)?|cmmc|itar|ccpa)\b[^.]{0,60}\b(?:complian\w*|certifi\w*|accredit\w*|approved|attest\w*)/i,
+    re: new RegExp(String.raw`\b${FRAMEWORK}\b[^.]{0,60}\b(?:complian\w*|certifi\w*|accredit\w*|approved|attest\w*)`, 'i'),
     why: 'no compliance or certification claims',
+    compliance: true,
   },
   {
-    re: /\b(?:complian\w*|certifi\w*|accredit\w*|attest\w*)\b[^.]{0,60}\b(?:hipaa|gdpr|fedramp|iso\s*-?\s*27001|pci(?:[\s-]*dss)?|cmmc|itar|ccpa)\b/i,
+    re: new RegExp(String.raw`\b(?:complian\w*|certifi\w*|accredit\w*|attest\w*)\b[^.]{0,60}\b${FRAMEWORK}\b`, 'i'),
     why: 'no compliance or certification claims',
+    compliance: true,
   },
   { re: /\b(?:zdr|zero[\s-]*data[\s-]*retention)\b/i, why: 'no data-retention claims' },
   { re: /\bguarantee[sd]?\b/i, why: 'no guarantees' },
@@ -74,11 +82,19 @@ const SOFT = [
   { re: /\bleak\w*/i, why: 'leak wording: keep the signal about the work' },
   { re: /\b(?:saved?|saving|cut|reduc\w+|faster|increas\w+|boost\w*)\b[^.]{0,40}\d/i, why: 'an outcome number: check it is the maker’s own, measured claim' },
   { re: /\d\s*%|\bpercent\b/i, why: 'a percentage: check it is the maker’s own, measured claim' },
+  { re: new RegExp(String.raw`\b(?:${FRAMEWORK}|fisma|nist)\b`, 'i'), why: 'names a compliance framework: check the text claims no compliance' },
 ];
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-function checkText(label, value, [min, max], errors, warnings, { claims = true } = {}) {
+/**
+ * Length, text hygiene, then the claims rules by mode:
+ *   'claims'  what the maker says about the work: HARD and SOFT
+ *   'maker'   the maker's own name, role, organization: HARD, with the compliance pairs as SOFT,
+ *             and a community maker naming BRAEK flagged
+ *   'alt'     image descriptions: HARD only (an alt attribute is copy on braek.ai too)
+ */
+function checkText(label, value, [min, max], errors, warnings, mode = 'claims', source) {
   if (typeof value !== 'string') {
     errors.push(`${label}: must be text`);
     return;
@@ -86,9 +102,16 @@ function checkText(label, value, [min, max], errors, warnings, { claims = true }
   const length = [...value].length;
   if (length < min || length > max) errors.push(`${label}: ${min} to ${max} characters (it has ${length})`);
   for (const problem of textProblems(value)) errors.push(`${label}: ${problem}`);
-  if (!claims) return;
-  for (const { re, why } of HARD) if (re.test(value)) errors.push(`${label}: ${why}`);
+  for (const rule of HARD) {
+    if (!rule.re.test(value)) continue;
+    if (mode === 'maker' && rule.compliance) warnings.push(`${label}: ${rule.why}; check it is a job title, not a claim`);
+    else errors.push(`${label}: ${rule.why}`);
+  }
+  if (mode === 'alt') return;
   for (const { re, why } of SOFT) if (re.test(value)) warnings.push(`${label}: ${why}`);
+  if (mode === 'maker' && source === 'community' && /\bbraek\b/i.test(value)) {
+    warnings.push(`${label}: names BRAEK; check the maker is not presenting as the BRAEK team`);
+  }
 }
 
 /** Errors for one URL a signal links to: https only, no credentials, a real host name. */
@@ -194,9 +217,9 @@ export function signalProblems(signal, ctx) {
     errors.push('maker: an object with at least a "name"');
   } else {
     for (const key of Object.keys(signal.maker)) if (!MAKER_KEYS.has(key)) errors.push(`maker: unknown field "${key}"`);
-    checkText('maker.name', signal.maker.name, LIMITS.name, errors, warnings);
-    if (signal.maker.role !== undefined) checkText('maker.role', signal.maker.role, LIMITS.role, errors, warnings);
-    if (signal.maker.organization !== undefined) checkText('maker.organization', signal.maker.organization, LIMITS.organization, errors, warnings);
+    checkText('maker.name', signal.maker.name, LIMITS.name, errors, warnings, 'maker', ctx.source);
+    if (signal.maker.role !== undefined) checkText('maker.role', signal.maker.role, LIMITS.role, errors, warnings, 'maker', ctx.source);
+    if (signal.maker.organization !== undefined) checkText('maker.organization', signal.maker.organization, LIMITS.organization, errors, warnings, 'maker', ctx.source);
     if (signal.maker.sector !== undefined && !SECTORS.includes(signal.maker.sector)) errors.push(`maker.sector: one of ${SECTORS.join(', ')}`);
     if (signal.maker.url !== undefined) errors.push(...urlProblems('maker.url', signal.maker.url));
   }
@@ -220,7 +243,7 @@ export function signalProblems(signal, ctx) {
       for (const key of Object.keys(signal.alt)) if (!images.includes(key)) errors.push(`alt.${key}: there is no ${key} image in the folder`);
       for (const key of images) {
         if (signal.alt[key] === undefined) errors.push(`alt.${key}: describe this image in one line`);
-        else checkText(`alt.${key}`, signal.alt[key], LIMITS.alt, errors, warnings, { claims: false });
+        else checkText(`alt.${key}`, signal.alt[key], LIMITS.alt, errors, warnings, 'alt');
       }
     }
   }
@@ -230,7 +253,7 @@ export function signalProblems(signal, ctx) {
     else if (signal.featured && ctx.source !== 'team') errors.push('featured: only the BRAEK team sets this');
   }
 
-  if (signal.terms !== TERMS_VERSION) errors.push(`terms: "${TERMS_VERSION}" (it records that you accept TERMS.md)`);
+  if (!TERMS_VERSIONS.includes(signal.terms)) errors.push(`terms: "${TERMS_VERSION}" (it records that you accept TERMS.md)`);
 
   return { errors, warnings };
 }
