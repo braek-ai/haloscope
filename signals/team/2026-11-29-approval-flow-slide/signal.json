@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../schema/signal.schema.json",
+  "number": 1,
+  "title": "An approval flow, drawn as one slide",
+  "type": "image",
+  "summary": "Intake, review, approve, archive: a flat slide diagram with the decision step in green.",
+  "brief": "A flat slide diagram, four labeled boxes, Approve in green. (The prompt, shortened.)",
+  "edition": "cloud",
+  "feature": "image-generation",
+  "size": "1 image",
+  "edited": false,
+  "model": "hosted",
+  "made": "2026-10-09",
+  "maker": {
+    "name": "BRAEK team"
+  },
+  "alt": {
+    "cover": "A slide diagram on dark navy: four rounded boxes labeled Intake, Review, Approve and Archive, joined by arrows, with Approve in green"
+  },
+  "featured": true,
+  "terms": "haloscope-terms-v1"
+}

@@ -1,0 +1,28 @@
+name: Watch the feed
+
+# Every hour: is the feed up on GitHub Pages and, once the repository variable SITE_FEED_URL is set
+# (https://braek.ai/haloscope-data/feed.json), on braek.ai too? A failed run emails the maintainers.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Fetch and check the feed
+        env:
+          PAGES_FEED_URL: https://braek-ai.github.io/haloscope/feed.json
+          SITE_FEED_URL: ${{ vars.SITE_FEED_URL }}
+        run: node scripts/watch-feed.mjs
