@@ -1,0 +1,14 @@
+{
+  "number": 2,
+  "title": "A synthetic test of the candidate check",
+  "type": "report",
+  "summary": "A test candidate made of synthetic text, opened to check the pull-request check. It is never merged.",
+  "brief": "Write a one-page test report.",
+  "edition": "cloud",
+  "feature": "deep-search",
+  "edited": false,
+  "made": "2026-11-29",
+  "maker": { "name": "Check test" },
+  "alt": { "cover": "A dark navy image with the words Synthetic test cover" },
+  "terms": "haloscope-terms-v1"
+}
