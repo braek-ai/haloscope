@@ -83,6 +83,33 @@ test('invisible and look-alike characters are refused', () => {
   assert.ok(errorsFor({ title: 'Two lines\nof title' }).length);
 });
 
+test('invisible characters cannot hide a banned word', () => {
+  assert.ok(errorsFor({ summary: 'Our guar⁣antee: every clause checked twice over.' }).length, 'invisible separator');
+  assert.ok(errorsFor({ summary: 'Built for a SOC\u{E0020}2 audit, made in an afternoon.' }).length, 'tag character');
+  assert.ok(errorsFor({ title: 'A report️ with a variation selector' }).length, 'variation selector');
+  assert.ok(errorsFor({ title: 'A report on two lines' }).length, 'line separator');
+  assert.ok(errorsFor({ title: 'A report ㅤ with a filler' }).length, 'Hangul filler');
+});
+
+test('image descriptions follow the same claims rules', () => {
+  assert.ok(errorsFor({ alt: { cover: 'A page stamped SOC 2 certified in the corner' } }).length);
+  assert.ok(errorsFor({ alt: { cover: 'The first page of the Axion report' } }).length);
+});
+
+test('a maker’s own job title may name a framework; the reviewer sees it', () => {
+  const { errors, warnings } = signalProblems({ ...valid(), maker: { name: 'Sam Rivera', role: 'HIPAA Compliance Officer' } }, ctx);
+  assert.deepEqual(errors, []);
+  assert.ok(warnings.some((w) => w.startsWith('maker.role')));
+});
+
+test('a community maker naming BRAEK, or text naming a framework, is flagged for the reviewer', () => {
+  assert.ok(signalProblems({ ...valid(), maker: { name: 'BRAEK team' } }, ctx).warnings.length);
+  assert.deepEqual(signalProblems({ ...valid(), maker: { name: 'BRAEK team' } }, { ...ctx, source: 'team' }).warnings, []);
+  const { errors, warnings } = signalProblems({ ...valid(), summary: 'Notes for a clinic getting ready for a HIPAA risk review.' }, ctx);
+  assert.deepEqual(errors, []);
+  assert.ok(warnings.some((w) => w.includes('framework')));
+});
+
 test('outcome numbers are flagged for the reviewer, not refused', () => {
   const { errors, warnings } = signalProblems({ ...valid(), summary: 'This brief saved our team 10 hours a week on research.' }, ctx);
   assert.deepEqual(errors, []);
