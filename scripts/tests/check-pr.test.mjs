@@ -209,6 +209,36 @@ test('md stops issue and pull request references', () => {
   assert.equal(md('a #heading'), 'a \\#heading', 'a # without a number stays escaped text');
 });
 
+test('md stops issue, pull request and discussion paths', () => {
+  assert.equal(
+    md('owner/repo/issues/12, braek-ai/BRAEK/pull/1427 and a.b/c-d/discussions/4'),
+    '`owner/repo/issues/12`, `braek-ai/BRAEK/pull/1427` and `a.b/c-d/discussions/4`',
+  );
+  for (const input of ['docs/braek-ai/BRAEK/pull/1427', 'x/y/issues/1/', 'o/r/pull/2/files', 'o/r/discussions/9#x']) {
+    const out = outsideCode(md(input));
+    assert.ok(!/\/(?:issues|pull|discussions)\/\d/.test(out), `${input} -> ${md(input)}`);
+  }
+});
+
+test('md stops commit hashes and ranges', () => {
+  assert.equal(md('at 56fc14d now'), 'at `56fc14d` now');
+  assert.equal(md('56fc14d96ad8e2e825c8280be1a4c3057a9bae8c'), '`56fc14d96ad8e2e825c8280be1a4c3057a9bae8c`');
+  assert.equal(md('74981ab...56fc14d'), '`74981ab...56fc14d`');
+  assert.equal(md('74981ab..56fc14d'), '`74981ab..56fc14d`');
+  assert.equal(md('abc123 and 2026-12-01'), 'abc123 and 2026-12-01', 'short runs are left alone');
+  for (const input of ['deadbeef', 'see DEADBEEF1.', 'x 0123456789abcdef0123456789abcdef01234567 y', 'a1b2c3d4...e5f6a7b8']) {
+    const out = outsideCode(md(input));
+    assert.ok(!/(?<![0-9a-f])[0-9a-f]{7,}(?![0-9a-f])/i.test(out), `${input} -> ${md(input)}`);
+  }
+});
+
+test('a changed file path cannot put an issue path in the job summary', async () => {
+  const result = await run({ api: fakeApi(['notes/braek-ai/BRAEK/pull/1427', 'x/56fc14d96ad8e2e8']) });
+  const text = summary(result);
+  assert.ok(result.errors.some((e) => e.includes('also changes')), result.errors.join('\n'));
+  assert.ok(!/\/(?:issues|pull|discussions)\/\d|56fc14d/.test(outsideCode(text)), text);
+});
+
 test('signals/team/ is closed to anyone outside the team', async () => {
   const api = fakeApi([`${TEAM_2}/signal.json`], { [TEAM_2]: signal(1) });
   const result = await run({ api });

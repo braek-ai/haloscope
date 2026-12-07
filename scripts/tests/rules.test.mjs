@@ -232,7 +232,8 @@ test('links are https, with a host name and no credentials', () => {
   assert.deepEqual(urlProblems('link.url', 'https://example.com/a?b=c'), []);
   assert.ok(urlProblems('link.url', 'http://example.com').length);
   assert.ok(urlProblems('link.url', 'javascript:alert(1)').length);
-  assert.ok(urlProblems('link.url', 'https://user:pass@example.com').length);
+  assert.deepEqual(urlProblems('link.url', 'https://user:pass@example.com'), ['link.url: no user name or password in the address']);
+  assert.deepEqual(urlProblems('link.url', 'https://user@example.com'), ['link.url: no user name or password in the address']);
   assert.ok(urlProblems('link.url', 'https://203.0.113.9/file').length);
   assert.ok(urlProblems('link.url', 'https://localhost/file').length);
   assert.ok(urlProblems('link.url', 'https://example.com/a b').length);
@@ -247,6 +248,52 @@ test('a link is written https:// exactly, as the schema says', () => {
     assert.ok(errorsFor({ maker: { name: 'Sam Rivera', url } }).some((e) => e.startsWith('maker.url')), `maker ${url}`);
   }
   assert.deepEqual(urlProblems('link.url', 'https://Example.com/A?b=C'), []);
+});
+
+test('the address shows the host it goes to', () => {
+  // Each of these reads as one host in the text and another (or the same, hidden) to the parser.
+  for (const url of [
+    'https://evil.com\\@example.com/',
+    'https://example.com\\@evil.com',
+    'https://example.com\\a',
+    'https://example.com/a\\b',
+    'https:////example.com',
+    'https://@example.com',
+    'https://ex%61mple.com',
+    'https://evil%2ecom/',
+    'https://ex。ample.com',
+    'https://example.com:443/a',
+  ]) {
+    assert.ok(urlProblems('link.url', url).length, url);
+    assert.ok(errorsFor({ download: { url } }).some((e) => e.startsWith('download.url')), `download ${url}`);
+    assert.ok(errorsFor({ maker: { name: 'Sam Rivera', url } }).some((e) => e.startsWith('maker.url')), `maker ${url}`);
+  }
+  assert.deepEqual(urlProblems('link.url', 'https://Example.COM/x'), []);
+  assert.deepEqual(urlProblems('link.url', 'https://example.com?q=1'), []);
+  assert.deepEqual(urlProblems('link.url', 'https://example.com#top'), []);
+  assert.deepEqual(urlProblems('link.url', 'https://example.com:8443/a'), []);
+  assert.deepEqual(urlProblems('link.url', 'https://example.com/a\\b'.replace('\\', '%5C')), []);
+  // Look-alike letters from other scripts are the reviewer's to catch, here as on braek.ai.
+  assert.deepEqual(urlProblems('link.url', 'https://еxample.com/'), []);
+});
+
+test('the published address stays within 300 characters', () => {
+  const raw = `https://example.com/${'é'.repeat(280)}`;
+  assert.equal([...raw].length, 300);
+  assert.ok(new URL(raw).href.length > 300);
+  for (const field of ['link', 'download']) {
+    assert.ok(errorsFor({ [field]: { url: raw } }).some((e) => e.startsWith(`${field}.url`)), field);
+  }
+  assert.ok(errorsFor({ maker: { name: 'Sam Rivera', url: raw } }).some((e) => e.startsWith('maker.url')));
+  const ascii = `https://example.com/${'a'.repeat(280)}`;
+  assert.equal(new URL(ascii).href.length, 300);
+  assert.deepEqual(urlProblems('link.url', ascii), []);
+  // And the text itself: an address whose path folds away ("a/../") is still too long to write.
+  const folding = `https://example.com/${'a/../'.repeat(60)}x`;
+  assert.ok(folding.length > 300 && new URL(folding).href.length <= 300);
+  for (const field of ['link', 'download']) {
+    assert.ok(errorsFor({ [field]: { url: folding } }).some((e) => e.startsWith(`${field}.url`)), `${field} raw length`);
+  }
 });
 
 test('numbers are unique, never retired, and the next one is max + 1', () => {
