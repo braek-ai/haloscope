@@ -31,7 +31,10 @@ const MAX_CHANGED = 30;
 // so nothing can close the span early.
 export const clean = (s) => String(s).replace(/[^\x20-\x7E]/g, '?').replace(/`/g, "'");
 const escape = (s) => s.replace(/[\\[\]()<>*_|#!~&]/g, (c) => (c === '&' ? '&amp;' : `\\${c}`));
-const LINKISH = /[a-z][a-z0-9+.-]*:\/\/[^\s"']*|\bwww\.[^\s"']*|[\w.+-]*@[^\s"']*|[\w.-]+\/[\w.-]+#\d+|\bgh-\d+|#\d+/gi;
+// Also in code spans: "owner/repo/issues/N" (and /pull/, /discussions/), commit hashes of 7 or more
+// hex digits, and "sha..sha" or "sha...sha" ranges, all of which GitHub links.
+const LINKISH =
+  /[a-z][a-z0-9+.-]*:\/\/[^\s"']*|\bwww\.[^\s"']*|[\w.+-]*@[^\s"']*|[\w.-]+\/[\w.-]+\/(?:issues|pull|discussions)\/\d+|[\w.-]+\/[\w.-]+#\d+|\bgh-\d+|#\d+|(?<![0-9a-f])[0-9a-f]{7,}(?:\.{2,3}[0-9a-f]{7,})?(?![0-9a-f])/gi;
 export function md(s) {
   const text = clean(s);
   let out = '';

@@ -1,5 +1,6 @@
 // What a signal may contain. One set of rules for the pull-request check, the local validator
 // and the publish build, so a signal that passes one passes all three.
+import { domainToASCII } from 'node:url';
 import { textProblems } from './text.mjs';
 import { imageInfo } from './image-size.mjs';
 
@@ -148,6 +149,19 @@ function checkLinkObject(field, value, errors, warnings) {
   if (value.label !== undefined) checkText(`${field}.label`, value.label, LIMITS.label, errors, warnings);
 }
 
+/**
+ * True when the text between "https://" and the next "/", "?" or "#" is the host the parser reads,
+ * ignoring case: no empty, "@", percent-encoded or ideographic-dot hosts, and no default port.
+ * A host in another script (a look-alike) is compared in its ASCII (punycode) form and left to the
+ * reviewer, as braek.ai documents.
+ */
+function showsHost(value, url) {
+  const authority = value.slice('https://'.length).split(/[/?#]/, 1)[0];
+  if (/^[\x21-\x7e]*$/.test(authority)) return authority.toLowerCase() === url.host;
+  if (/[%@\u3002]/.test(authority)) return false;
+  return domainToASCII(authority) === url.host;
+}
+
 /** Errors for one URL a signal links to: https only, no credentials, a real host name. */
 export function urlProblems(label, value) {
   if (typeof value !== 'string') return [`${label}: must be text`];
@@ -156,14 +170,20 @@ export function urlProblems(label, value) {
   // The URL parser also reads "https:example.com", "https:\\example.com" and "HTTPS://" as https;
   // the address is written the one way the schema shows.
   if (!value.startsWith('https://')) return [`${label}: must start with https://`];
+  // The parser reads "\" as "/", so text such as "https://evil.com\@example.com" shows one host and
+  // goes to another.
+  if (value.includes('\\')) return [`${label}: no backslashes`];
   let url;
   try {
     url = new URL(value);
   } catch {
     return [`${label}: not a valid address`];
   }
+  if (url.username || url.password) return [`${label}: no user name or password in the address`];
+  if (!showsHost(value, url)) return [`${label}: write the host plainly, as https://${url.host}/...`];
   const problems = [];
-  if (url.username || url.password) problems.push(`${label}: no user name or password in the address`);
+  // What is published is url.href, which percent-encoding can make longer than the text.
+  if (url.href.length > MAX_URL) problems.push(`${label}: at most ${MAX_URL} characters once encoded (it is ${url.href.length})`);
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(url.hostname) || /^[\d.]+$/.test(url.hostname)) problems.push(`${label}: use a domain name, not an IP address`);
   return problems;
 }
