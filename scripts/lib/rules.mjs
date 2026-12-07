@@ -1,9 +1,14 @@
 // What a signal may contain. One set of rules for the pull-request check, the local validator
 // and the publish build, so a signal that passes one passes all three.
+import { domainToASCII } from 'node:url';
 import { textProblems } from './text.mjs';
 import { imageInfo } from './image-size.mjs';
 
-export const TERMS_VERSION = 'haloscope-terms-v1';
+// Every version of TERMS.md a published signal may carry, oldest first. A signal stays under the
+// version it was sent with (TERMS.md section 8), so a new version is added here, never swapped in;
+// new signals must carry the newest (scripts/check-pr.mjs).
+export const TERMS_VERSIONS = ['haloscope-terms-v1'];
+export const TERMS_VERSION = TERMS_VERSIONS[TERMS_VERSIONS.length - 1];
 export const SOURCES = ['team', 'community'];
 export const TYPES = ['report', 'book', 'deck', 'code', 'analysis', 'image', 'agent'];
 export const EDITIONS = ['cloud', 'on-prem', 'cli'];
@@ -44,29 +49,51 @@ const LIMITS = {
 };
 const MAX_URL = 300;
 
-const KEYS = new Set(['$schema', 'number', 'title', 'type', 'summary', 'brief', 'edition', 'feature', 'size', 'edited', 'model', 'made', 'maker', 'link', 'alt', 'featured', 'terms']);
+const KEYS = new Set(['$schema', 'number', 'title', 'type', 'summary', 'brief', 'edition', 'feature', 'size', 'edited', 'model', 'made', 'maker', 'link', 'download', 'alt', 'featured', 'terms']);
 const MAKER_KEYS = new Set(['name', 'role', 'organization', 'sector', 'url']);
 const LINK_KEYS = new Set(['url', 'label']);
 
 // braek.ai's own copy rules, applied to what a maker writes: once BRAEK shows a signal, its words
-// read as BRAEK's. HARD fails the check; SOFT is flagged for the reviewer.
+// read as BRAEK's. HARD fails the check in every field; SOFT is flagged for the reviewer.
+// HARD is the site's list: CLAIMS in website/src/features/haloscope/signals.ts (braek-ai/BRAEK),
+// whose parser drops any signal that breaks one. A rule here that is narrower than the site's lets a
+// signal pass, merge and never appear, so change both together.
+const FRAMEWORK = String.raw`(?:hipaa|hippa|gdpr|fedramp|stateramp|iso(?:[\s/-]*iec)?[\s-]*(?:27\d{3}|42001)|pci(?:[\s_-]*dss)?|cmmc|itar|ccpa|ferpa|hitrust|cjis)`;
+const HELD = String.raw`(?:complian\w*|compl(?:y|ies|ied|ying)|conform\w*|certifi\w*|accredit\w*|approved|attest\w*|authori[sz]\w*|validat\w*|aligned|audited|meets?|satisf(?:y|ies|ied|ying)|adher\w*|fulfil\w*)`;
 const HARD = [
   { re: /\baxion\b/i, why: 'the product is spelled AEXION' },
-  { re: /\bsoc\s*-?\s*[12]\b/i, why: 'no SOC 2 or audit claims' },
   {
-    re: /\b(?:hipaa|gdpr|fedramp|iso\s*-?\s*27001|pci(?:[\s-]*dss)?|cmmc|itar|ccpa)\b[^.]{0,60}\b(?:complian\w*|certifi\w*|accredit\w*|approved|attest\w*)/i,
-    why: 'no compliance or certification claims',
+    re: /\bsoc[\s_-]*(?:[123]|i{1,3}\b|one\b|two\b|three\b)|\bsoc\b[\s_-]*(?:type|audit\w*|attest\w*|exam\w*)|\bsoc\b[^.]{0,40}\b(?:type[\s_-]*(?:[123]|i{1,3}|one|two|three)\b|audit\w*|attest\w*)/i,
+    why: 'no SOC or audit claims',
   },
-  {
-    re: /\b(?:complian\w*|certifi\w*|accredit\w*|attest\w*)\b[^.]{0,60}\b(?:hipaa|gdpr|fedramp|iso\s*-?\s*27001|pci(?:[\s-]*dss)?|cmmc|itar|ccpa)\b/i,
-    why: 'no compliance or certification claims',
-  },
-  { re: /\b(?:zdr|zero[\s-]*data[\s-]*retention)\b/i, why: 'no data-retention claims' },
-  { re: /\bguarantee[sd]?\b/i, why: 'no guarantees' },
+  { re: new RegExp(String.raw`\b${FRAMEWORK}\b[^.]{0,60}\b${HELD}`, 'i'), why: 'no compliance or certification claims' },
+  { re: new RegExp(String.raw`\b${HELD}\b[^.]{0,60}\b${FRAMEWORK}\b`, 'i'), why: 'no compliance or certification claims' },
+  { re: new RegExp(String.raw`\b${FRAMEWORK}[\s-](?:ready|safe)\b`, 'i'), why: 'no compliance claims ("ready", "safe")' },
+  { re: /\b(?:zdr|zero[\s-]*(?:data[\s-]*)?retention)\b/i, why: 'no data-retention claims' },
+  { re: /\bguarant(?:ee|y|ie)\w*/i, why: 'no guarantees' },
   { re: /https?:\/\/|\bwww\./i, why: 'put links in "link" or "maker.url", not in the text' },
   { re: /[\w.+-]+@[\w-]+\.[a-z]{2,}/i, why: 'no email addresses in the text' },
   { re: /(?<!\d)(?:\+?\d[\s().-]{0,2}){10,}(?!\d)/, why: 'no phone numbers in the text' },
 ];
+
+// A community maker named or organised as BRAEK or AEXION speaks as BRAEK; a community role may not
+// claim BRAEK, but may say the maker uses AEXION. Read folded, as the site does (foldName and
+// POSES_AS_BRAEK in signals.ts): "BRÆK", "Braëk" and "B R A E K" read as "braek"; "brek" only as a
+// whole word, so "Brekke" and "Daybreak" pass.
+const POSES_AS_BRAEK = [/(?<![\p{L}\p{N}])(?:braek|aexion)/u, /(?<![\p{L}\p{N}])brek(?![\p{L}\p{N}])/u];
+const CLAIMS_BRAEK = [/(?<![\p{L}\p{N}])braek/u, /(?<![\p{L}\p{N}])brek(?![\p{L}\p{N}])/u];
+
+/** Lower case, diacritics and compatibility forms removed, æ as "ae", runs of single letters joined. */
+export function foldName(value) {
+  const s = value
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/æ/g, 'ae')
+    .replace(/œ/g, 'oe')
+    .replace(/ø/g, 'o');
+  return s.replace(/(?<![\p{L}\p{N}])\p{L}(?:[\s._-]+\p{L}(?![\p{L}\p{N}])){2,}/gu, (m) => m.replace(/[\s._-]+/g, ''));
+}
 const SOFT = [
   { re: /\bair[\s-]*gap\w*/i, why: 'air-gap wording: check it describes the maker’s own setup' },
   { re: /\boffline\b/i, why: '"offline": check it is true of this signal' },
@@ -74,11 +101,19 @@ const SOFT = [
   { re: /\bleak\w*/i, why: 'leak wording: keep the signal about the work' },
   { re: /\b(?:saved?|saving|cut|reduc\w+|faster|increas\w+|boost\w*)\b[^.]{0,40}\d/i, why: 'an outcome number: check it is the maker’s own, measured claim' },
   { re: /\d\s*%|\bpercent\b/i, why: 'a percentage: check it is the maker’s own, measured claim' },
+  { re: new RegExp(String.raw`\b(?:${FRAMEWORK}|fisma|nist)\b`, 'i'), why: 'names a compliance framework: check the text claims no compliance' },
 ];
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-function checkText(label, value, [min, max], errors, warnings, { claims = true } = {}) {
+/**
+ * Length, text hygiene, then the claims rules by mode:
+ *   'claims'  what the maker says about the work: HARD and SOFT
+ *   'maker'   the maker's own name, role, organization: HARD and SOFT, and a community maker
+ *             presenting as BRAEK refused (braek.ai drops it)
+ *   'alt'     image descriptions: HARD only (an alt attribute is copy on braek.ai too)
+ */
+function checkText(label, value, [min, max], errors, warnings, mode = 'claims', source) {
   if (typeof value !== 'string') {
     errors.push(`${label}: must be text`);
     return;
@@ -86,9 +121,45 @@ function checkText(label, value, [min, max], errors, warnings, { claims = true }
   const length = [...value].length;
   if (length < min || length > max) errors.push(`${label}: ${min} to ${max} characters (it has ${length})`);
   for (const problem of textProblems(value)) errors.push(`${label}: ${problem}`);
-  if (!claims) return;
   for (const { re, why } of HARD) if (re.test(value)) errors.push(`${label}: ${why}`);
+  if (mode === 'alt') return;
   for (const { re, why } of SOFT) if (re.test(value)) warnings.push(`${label}: ${why}`);
+  if (mode === 'maker' && source !== 'team') {
+    const folded = foldName(value);
+    const rules = label === 'maker.role' ? CLAIMS_BRAEK : POSES_AS_BRAEK;
+    if (rules.some((re) => re.test(folded))) {
+      errors.push(
+        label === 'maker.role'
+          ? `${label}: a community role may not claim BRAEK (braek.ai withholds it); "AEXION user" is fine`
+          : `${label}: a community maker may not be named or organised as BRAEK or AEXION (braek.ai withholds it)`,
+      );
+    }
+  }
+}
+
+/** A link-like field ("link", "download"): an object with an https url and an optional label. */
+function checkLinkObject(field, value, errors, warnings) {
+  if (value === undefined) return;
+  if (!isObject(value)) {
+    errors.push(`${field}: an object with a "url"`);
+    return;
+  }
+  for (const key of Object.keys(value)) if (!LINK_KEYS.has(key)) errors.push(`${field}: unknown field "${key}"`);
+  errors.push(...urlProblems(`${field}.url`, value.url));
+  if (value.label !== undefined) checkText(`${field}.label`, value.label, LIMITS.label, errors, warnings);
+}
+
+/**
+ * True when the text between "https://" and the next "/", "?" or "#" is the host the parser reads,
+ * ignoring case: no empty, "@", percent-encoded or ideographic-dot hosts, and no default port.
+ * A host in another script (a look-alike) is compared in its ASCII (punycode) form and left to the
+ * reviewer, as braek.ai documents.
+ */
+function showsHost(value, url) {
+  const authority = value.slice('https://'.length).split(/[/?#]/, 1)[0];
+  if (/^[\x21-\x7e]*$/.test(authority)) return authority.toLowerCase() === url.host;
+  if (/[%@\u3002]/.test(authority)) return false;
+  return domainToASCII(authority) === url.host;
 }
 
 /** Errors for one URL a signal links to: https only, no credentials, a real host name. */
@@ -96,15 +167,23 @@ export function urlProblems(label, value) {
   if (typeof value !== 'string') return [`${label}: must be text`];
   if (value.length > MAX_URL) return [`${label}: at most ${MAX_URL} characters`];
   if (/\s/.test(value) || textProblems(value).length) return [`${label}: remove spaces and special characters`];
+  // The URL parser also reads "https:example.com", "https:\\example.com" and "HTTPS://" as https;
+  // the address is written the one way the schema shows.
+  if (!value.startsWith('https://')) return [`${label}: must start with https://`];
+  // The parser reads "\" as "/", so text such as "https://evil.com\@example.com" shows one host and
+  // goes to another.
+  if (value.includes('\\')) return [`${label}: no backslashes`];
   let url;
   try {
     url = new URL(value);
   } catch {
     return [`${label}: not a valid address`];
   }
+  if (url.username || url.password) return [`${label}: no user name or password in the address`];
+  if (!showsHost(value, url)) return [`${label}: write the host plainly, as https://${url.host}/...`];
   const problems = [];
-  if (url.protocol !== 'https:') problems.push(`${label}: must start with https://`);
-  if (url.username || url.password) problems.push(`${label}: no user name or password in the address`);
+  // What is published is url.href, which percent-encoding can make longer than the text.
+  if (url.href.length > MAX_URL) problems.push(`${label}: at most ${MAX_URL} characters once encoded (it is ${url.href.length})`);
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(url.hostname) || /^[\d.]+$/.test(url.hostname)) problems.push(`${label}: use a domain name, not an IP address`);
   return problems;
 }
@@ -194,22 +273,15 @@ export function signalProblems(signal, ctx) {
     errors.push('maker: an object with at least a "name"');
   } else {
     for (const key of Object.keys(signal.maker)) if (!MAKER_KEYS.has(key)) errors.push(`maker: unknown field "${key}"`);
-    checkText('maker.name', signal.maker.name, LIMITS.name, errors, warnings);
-    if (signal.maker.role !== undefined) checkText('maker.role', signal.maker.role, LIMITS.role, errors, warnings);
-    if (signal.maker.organization !== undefined) checkText('maker.organization', signal.maker.organization, LIMITS.organization, errors, warnings);
+    checkText('maker.name', signal.maker.name, LIMITS.name, errors, warnings, 'maker', ctx.source);
+    if (signal.maker.role !== undefined) checkText('maker.role', signal.maker.role, LIMITS.role, errors, warnings, 'maker', ctx.source);
+    if (signal.maker.organization !== undefined) checkText('maker.organization', signal.maker.organization, LIMITS.organization, errors, warnings, 'maker', ctx.source);
     if (signal.maker.sector !== undefined && !SECTORS.includes(signal.maker.sector)) errors.push(`maker.sector: one of ${SECTORS.join(', ')}`);
     if (signal.maker.url !== undefined) errors.push(...urlProblems('maker.url', signal.maker.url));
   }
 
-  if (signal.link !== undefined) {
-    if (!isObject(signal.link)) {
-      errors.push('link: an object with a "url"');
-    } else {
-      for (const key of Object.keys(signal.link)) if (!LINK_KEYS.has(key)) errors.push(`link: unknown field "${key}"`);
-      errors.push(...urlProblems('link.url', signal.link.url));
-      if (signal.link.label !== undefined) checkText('link.label', signal.link.label, LIMITS.label, errors, warnings);
-    }
-  }
+  checkLinkObject('link', signal.link, errors, warnings);
+  checkLinkObject('download', signal.download, errors, warnings);
 
   const images = ctx.images ?? [];
   if (images.length && !isObject(signal.alt)) {
@@ -220,7 +292,7 @@ export function signalProblems(signal, ctx) {
       for (const key of Object.keys(signal.alt)) if (!images.includes(key)) errors.push(`alt.${key}: there is no ${key} image in the folder`);
       for (const key of images) {
         if (signal.alt[key] === undefined) errors.push(`alt.${key}: describe this image in one line`);
-        else checkText(`alt.${key}`, signal.alt[key], LIMITS.alt, errors, warnings, { claims: false });
+        else checkText(`alt.${key}`, signal.alt[key], LIMITS.alt, errors, warnings, 'alt');
       }
     }
   }
@@ -230,7 +302,7 @@ export function signalProblems(signal, ctx) {
     else if (signal.featured && ctx.source !== 'team') errors.push('featured: only the BRAEK team sets this');
   }
 
-  if (signal.terms !== TERMS_VERSION) errors.push(`terms: "${TERMS_VERSION}" (it records that you accept TERMS.md)`);
+  if (!TERMS_VERSIONS.includes(signal.terms)) errors.push(`terms: "${TERMS_VERSION}" (it records that you accept TERMS.md)`);
 
   return { errors, warnings };
 }
