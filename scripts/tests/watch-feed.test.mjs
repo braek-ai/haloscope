@@ -56,6 +56,14 @@ test('a missing feed, or something that is not a feed, fails the watch', async (
   assert.equal((await watch({ 'GitHub Pages': [200, { schema: 'other', signals: [] }] })).failed, true);
 });
 
+test('an error status fails the watch even when its body looks like a feed', async () => {
+  for (const status of [301, 404, 500, 503]) {
+    const { failed, lines } = await watch({ 'GitHub Pages': [status, feed([item()])] });
+    assert.equal(failed, true, `${status}`);
+    assert.ok(lines.some((l) => l.startsWith('::error') && l.includes(`answered ${status}`)), lines.join('\n'));
+  }
+});
+
 test('a count difference between the two copies is a warning, not a failure', async () => {
   const { failed, lines } = await watch({ 'GitHub Pages': [200, feed([item(), item({ number: 2 })])], 'braek.ai': [200, feed([item()])] });
   assert.equal(failed, false);

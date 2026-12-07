@@ -238,6 +238,17 @@ test('links are https, with a host name and no credentials', () => {
   assert.ok(urlProblems('link.url', 'https://example.com/a b').length);
 });
 
+test('a link is written https:// exactly, as the schema says', () => {
+  // The URL parser accepts all of these as https; the raw text must still start with "https://".
+  for (const url of ['https:example.com', 'https:/example.com', 'https:\\\\example.com\\a', 'HTTPS://example.com', 'Https://example.com', ' https://example.com']) {
+    assert.ok(urlProblems('link.url', url).length, url);
+    assert.ok(errorsFor({ link: { url } }).some((e) => e.startsWith('link.url')), `link ${url}`);
+    assert.ok(errorsFor({ download: { url } }).some((e) => e.startsWith('download.url')), `download ${url}`);
+    assert.ok(errorsFor({ maker: { name: 'Sam Rivera', url } }).some((e) => e.startsWith('maker.url')), `maker ${url}`);
+  }
+  assert.deepEqual(urlProblems('link.url', 'https://Example.com/A?b=C'), []);
+});
+
 test('numbers are unique, never retired, and the next one is max + 1', () => {
   const list = [
     { path: 'a', number: 1 },

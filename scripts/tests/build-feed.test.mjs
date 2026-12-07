@@ -36,6 +36,19 @@ test('download goes into the feed, with a null label when there is none', () => 
   assert.equal(entry().download, null);
 });
 
+test('addresses go into the feed in their normalised form', () => {
+  const item = entry({
+    maker: { name: 'Sam Rivera', url: 'https://Example.COM' },
+    link: { url: 'https://EXAMPLE.com:443/a/../b' },
+    download: { url: 'https://example.com/r%65port.pdf#page=2', label: 'PDF' },
+  });
+  assert.equal(item.maker.url, 'https://example.com/');
+  assert.equal(item.link.url, 'https://example.com/b');
+  assert.equal(item.download.url, 'https://example.com/r%65port.pdf#page=2');
+  assert.equal(item.maker.url, new URL('https://Example.COM').href);
+  assert.equal(entry().maker.url, null);
+});
+
 test('link is unchanged', () => {
   assert.deepEqual(entry({ link: { url: 'https://example.com/b' } }).link, { url: 'https://example.com/b', label: null });
   assert.equal(entry().link, null);

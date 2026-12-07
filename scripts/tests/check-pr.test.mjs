@@ -39,7 +39,7 @@ const folder = (source, id, value) => ({
  * A fake api(path, accept) for one pull request. `changed` lists the file paths it changes;
  * `head` maps a folder path to its signal.json on the pull request's head (absent = removed).
  */
-function fakeApi(changed, head = {}) {
+function fakeApi(changed, head = {}, { extra = {} } = {}) {
   const blobs = new Map();
   const routes = new Map([
     [`/repos/${REPO}/pulls/${PR}`, { head: { sha: HEAD } }],
@@ -49,14 +49,20 @@ function fakeApi(changed, head = {}) {
     const sha = `blob-${blobs.size}`;
     blobs.set(`/repos/${REPO}/git/blobs/${sha}`, bytes(value));
     const [, source, id] = path.split('/');
+    // `extra` adds directory entries to a folder, as { [folder path]: [{ name, size }] }.
+    const more = (extra[path] ?? []).map(({ name, size }, i) => ({ type: 'file', name, path: `${path}/${name}`, size, sha: `extra-${i}` }));
     routes.set(`/repos/${REPO}/contents/signals/${source}/${id}?ref=${HEAD}`, [
       { type: 'file', name: 'signal.json', path: `${path}/signal.json`, size: bytes(value).length, sha },
+      ...more,
     ]);
   }
-  return async (path) => {
+  const api = async (path) => {
+    api.calls.push(path);
     if (blobs.has(path)) return blobs.get(path);
     return routes.has(path) ? routes.get(path) : null;
   };
+  api.calls = [];
+  return api;
 }
 
 const run = (opts) =>
@@ -184,4 +190,56 @@ test('an unknown JSON key cannot add a link or a mention to the job summary', as
   assert.ok(text.includes('"`https://evil.example/x`"'), text);
   assert.ok(!/:\/\/|@/.test(outsideCode(text)), text);
   assert.ok(text.includes('\\[x\\]\\(y\\)'));
+});
+
+test('md escapes & so an entity cannot spell a mention or a link', () => {
+  assert.equal(md('&commat;octocat'), '&amp;commat;octocat');
+  assert.equal(md('&lbrack;x&rbrack;(y)'), '&amp;lbrack;x&amp;rbrack;\\(y\\)');
+  for (const input of ['&commat;octocat', 'a &amp; b', '&#x40;x', '&#64;octocat', '&#58;']) {
+    assert.ok(!/&(?!amp;)/.test(outsideCode(md(input))), `${input} -> ${md(input)}`);
+  }
+});
+
+test('md stops issue and pull request references', () => {
+  assert.equal(md('see #1 and GH-12 and braek-ai/BRAEK#1427 now'), 'see `#1` and `GH-12` and `braek-ai/BRAEK#1427` now');
+  for (const input of ['#1', 'fixes #42.', 'gh-7', 'GH-1', 'owner/repo#1', 'see a.b/c-d#9', 'x#5']) {
+    const out = outsideCode(md(input));
+    assert.ok(!/#\d|gh-\d|\/[\w.-]+\\?#/i.test(out), `${input} -> ${md(input)}`);
+  }
+  assert.equal(md('a #heading'), 'a \\#heading', 'a # without a number stays escaped text');
+});
+
+test('signals/team/ is closed to anyone outside the team', async () => {
+  const api = fakeApi([`${TEAM_2}/signal.json`], { [TEAM_2]: signal(1) });
+  const result = await run({ api });
+  assert.ok(result.errors.some((e) => e.includes('signals/team/ is for the BRAEK team')), result.errors.join('\n'));
+  assert.ok(!api.calls.some((p) => p.includes('/contents/')), 'its files are never read');
+});
+
+test('a file over the size limit is never downloaded', async () => {
+  const big = signal(1, { brief: 'x'.repeat(17 * 1024) });
+  const api = fakeApi([`${COMMUNITY}/signal.json`, `${COMMUNITY}/cover.png`], { [COMMUNITY]: big }, { extra: { [COMMUNITY]: [{ name: 'cover.png', size: 3 * 1024 * 1024 + 1 }] } });
+  const result = await run({ api });
+  assert.ok(result.errors.some((e) => e.includes('at most 16 KB')), result.errors.join('\n'));
+  assert.ok(result.errors.some((e) => e.includes('cover.png: at most 3 MB')), result.errors.join('\n'));
+  assert.ok(!api.calls.some((p) => p.includes('/git/blobs/')), api.calls.join('\n'));
+});
+
+test('the folder name is checked before it goes into an API path', async () => {
+  for (const id of ['Not-A-Date', '2026-11-29-x?ref=main', '2026-11-29-..', '2026-11-29-a%2F..']) {
+    const api = fakeApi([`signals/community/${id}/signal.json`]);
+    const result = await run({ api });
+    assert.ok(result.errors.some((e) => e.includes('folder "')), `${id}: ${result.errors.join('\n')}`);
+    assert.ok(!api.calls.some((p) => p.includes('/contents/')), `${id}: ${api.calls.join('\n')}`);
+  }
+});
+
+test('one signal per pull request from outside the team', async () => {
+  const other = 'signals/community/2026-12-02-second-brief';
+  const files = [`${COMMUNITY}/signal.json`, `${other}/signal.json`];
+  const head = { [COMMUNITY]: signal(1), [other]: signal(2) };
+  const outsider = await run({ api: fakeApi(files, head) });
+  assert.ok(outsider.errors.includes('send one signal per pull request'), outsider.errors.join('\n'));
+  const maintainer = await run({ author: MAINTAINER, api: fakeApi(files, head) });
+  assert.deepEqual(maintainer.errors, []);
 });
