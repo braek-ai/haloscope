@@ -8,7 +8,7 @@
 // live. Every image is decoded once here, in a job with a read-only token, and re-encoded to WebP:
 // metadata (camera, location) is dropped and only pixels reach the site.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -62,6 +62,43 @@ const INDEX_HTML = `<!doctype html>
 </html>
 `;
 
+const linkEntry = (value) => (value ? { url: value.url, label: value.label ?? null } : null);
+
+/**
+ * One feed item from a checked signal and its encoded images. braek.ai reads these fields
+ * (website/src/features/haloscope/signals.ts) and ignores any it does not know, so a new optional
+ * field such as `download` can go out before the site shows it.
+ */
+export function feedEntry({ folder, signal, cover, previews }) {
+  return {
+    number: signal.number,
+    id: folder.id,
+    source: folder.source,
+    type: signal.type,
+    title: signal.title,
+    summary: signal.summary,
+    brief: signal.brief,
+    edition: signal.edition,
+    feature: signal.feature,
+    size: signal.size ?? null,
+    edited: signal.edited,
+    model: signal.model ?? null,
+    made: signal.made,
+    maker: {
+      name: signal.maker.name,
+      role: signal.maker.role ?? null,
+      organization: signal.maker.organization ?? null,
+      sector: signal.maker.sector ?? null,
+      url: signal.maker.url ?? null,
+    },
+    link: linkEntry(signal.link),
+    download: linkEntry(signal.download),
+    cover,
+    previews,
+    featured: signal.featured === true,
+  };
+}
+
 async function main() {
   const { folders, problems } = loadFolders(root);
   const errors = [...problems];
@@ -98,32 +135,7 @@ async function main() {
       else previews.push({ n: k, ...meta });
     }
     previews.sort((a, b) => a.n - b.n);
-    signals.push({
-      number: n,
-      id: folder.id,
-      source: folder.source,
-      type: signal.type,
-      title: signal.title,
-      summary: signal.summary,
-      brief: signal.brief,
-      edition: signal.edition,
-      feature: signal.feature,
-      size: signal.size ?? null,
-      edited: signal.edited,
-      model: signal.model ?? null,
-      made: signal.made,
-      maker: {
-        name: signal.maker.name,
-        role: signal.maker.role ?? null,
-        organization: signal.maker.organization ?? null,
-        sector: signal.maker.sector ?? null,
-        url: signal.maker.url ?? null,
-      },
-      link: signal.link ? { url: signal.link.url, label: signal.link.label ?? null } : null,
-      cover,
-      previews,
-      featured: signal.featured === true,
-    });
+    signals.push(feedEntry({ folder, signal, cover, previews }));
   }
   signals.sort((a, b) => b.number - a.number);
 
@@ -133,4 +145,11 @@ async function main() {
   console.log(`Built ${signals.length} signal${signals.length === 1 ? '' : 's'} into ${out}`);
 }
 
-await main();
+const isMain = () => {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+if (isMain()) await main();

@@ -64,6 +64,7 @@ A signal must not contain personal, patient or client data, anything confidentia
 | `made` | The date AEXION made it, `YYYY-MM-DD`. |
 | `maker` | `name` (required), and optionally `role`, `organization`, `sector` and `url` (https). Sectors: `healthcare`, `legal`, `finance`, `government`, `education`, `research`, `software`, `small-business`, `other`. |
 | `link` | Optional. Where people can see the full work: `url` (https) and an optional `label`. |
+| `download` | Optional. A direct download of the full work, such as the PDF of a report: `url` (https, up to 300 characters) and an optional `label` (2 to 40 characters). |
 | `alt` | One line describing each image, keyed `cover`, `preview-1` and so on. |
 | `terms` | `haloscope-terms-v1`, which records that you accept [TERMS.md](TERMS.md). |
 
@@ -75,8 +76,9 @@ A signal must not contain personal, patient or client data, anything confidentia
 **Text:**
 - Each field is one line of plain characters.
 - No links, email addresses or phone numbers in the text; links go in `link` and `maker.url`.
-- No claims about compliance, certification, data retention, or guarantees.
+- No claims about compliance, certification, data retention, or guarantees, in any field, your name and job title included.
 - Write AEXION in capitals.
+- Sign as yourself: a community signal's maker is not named or organised as BRAEK or AEXION.
 
 ## After it goes up
 

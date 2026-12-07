@@ -48,33 +48,51 @@ const LIMITS = {
 };
 const MAX_URL = 300;
 
-const KEYS = new Set(['$schema', 'number', 'title', 'type', 'summary', 'brief', 'edition', 'feature', 'size', 'edited', 'model', 'made', 'maker', 'link', 'alt', 'featured', 'terms']);
+const KEYS = new Set(['$schema', 'number', 'title', 'type', 'summary', 'brief', 'edition', 'feature', 'size', 'edited', 'model', 'made', 'maker', 'link', 'download', 'alt', 'featured', 'terms']);
 const MAKER_KEYS = new Set(['name', 'role', 'organization', 'sector', 'url']);
 const LINK_KEYS = new Set(['url', 'label']);
 
 // braek.ai's own copy rules, applied to what a maker writes: once BRAEK shows a signal, its words
-// read as BRAEK's. HARD fails the check; SOFT is flagged for the reviewer. The compliance pairs are
-// SOFT in a maker's own name, role and organization ("HIPAA Compliance Officer" is a job title).
-const FRAMEWORK = String.raw`(?:hipaa|gdpr|fedramp|iso\s*-?\s*27001|pci(?:[\s-]*dss)?|cmmc|itar|ccpa)`;
+// read as BRAEK's. HARD fails the check in every field; SOFT is flagged for the reviewer.
+// HARD is the site's list: CLAIMS in website/src/features/haloscope/signals.ts (braek-ai/BRAEK),
+// whose parser drops any signal that breaks one. A rule here that is narrower than the site's lets a
+// signal pass, merge and never appear, so change both together.
+const FRAMEWORK = String.raw`(?:hipaa|hippa|gdpr|fedramp|stateramp|iso(?:[\s/-]*iec)?[\s-]*(?:27\d{3}|42001)|pci(?:[\s_-]*dss)?|cmmc|itar|ccpa|ferpa|hitrust|cjis)`;
+const HELD = String.raw`(?:complian\w*|compl(?:y|ies|ied|ying)|conform\w*|certifi\w*|accredit\w*|approved|attest\w*|authori[sz]\w*|validat\w*|aligned|audited|meets?|satisf(?:y|ies|ied|ying)|adher\w*|fulfil\w*)`;
 const HARD = [
   { re: /\baxion\b/i, why: 'the product is spelled AEXION' },
-  { re: /\bsoc\s*-?\s*[12]\b/i, why: 'no SOC 2 or audit claims' },
   {
-    re: new RegExp(String.raw`\b${FRAMEWORK}\b[^.]{0,60}\b(?:complian\w*|certifi\w*|accredit\w*|approved|attest\w*)`, 'i'),
-    why: 'no compliance or certification claims',
-    compliance: true,
+    re: /\bsoc[\s_-]*(?:[123]|i{1,3}\b|one\b|two\b|three\b)|\bsoc\b[\s_-]*(?:type|audit\w*|attest\w*|exam\w*)|\bsoc\b[^.]{0,40}\b(?:type[\s_-]*(?:[123]|i{1,3}|one|two|three)\b|audit\w*|attest\w*)/i,
+    why: 'no SOC or audit claims',
   },
-  {
-    re: new RegExp(String.raw`\b(?:complian\w*|certifi\w*|accredit\w*|attest\w*)\b[^.]{0,60}\b${FRAMEWORK}\b`, 'i'),
-    why: 'no compliance or certification claims',
-    compliance: true,
-  },
-  { re: /\b(?:zdr|zero[\s-]*data[\s-]*retention)\b/i, why: 'no data-retention claims' },
-  { re: /\bguarantee[sd]?\b/i, why: 'no guarantees' },
+  { re: new RegExp(String.raw`\b${FRAMEWORK}\b[^.]{0,60}\b${HELD}`, 'i'), why: 'no compliance or certification claims' },
+  { re: new RegExp(String.raw`\b${HELD}\b[^.]{0,60}\b${FRAMEWORK}\b`, 'i'), why: 'no compliance or certification claims' },
+  { re: new RegExp(String.raw`\b${FRAMEWORK}[\s-](?:ready|safe)\b`, 'i'), why: 'no compliance claims ("ready", "safe")' },
+  { re: /\b(?:zdr|zero[\s-]*(?:data[\s-]*)?retention)\b/i, why: 'no data-retention claims' },
+  { re: /\bguarant(?:ee|y|ie)\w*/i, why: 'no guarantees' },
   { re: /https?:\/\/|\bwww\./i, why: 'put links in "link" or "maker.url", not in the text' },
   { re: /[\w.+-]+@[\w-]+\.[a-z]{2,}/i, why: 'no email addresses in the text' },
   { re: /(?<!\d)(?:\+?\d[\s().-]{0,2}){10,}(?!\d)/, why: 'no phone numbers in the text' },
 ];
+
+// A community maker named or organised as BRAEK or AEXION speaks as BRAEK; a community role may not
+// claim BRAEK, but may say the maker uses AEXION. Read folded, as the site does (foldName and
+// POSES_AS_BRAEK in signals.ts): "BRÆK", "Braëk" and "B R A E K" read as "braek"; "brek" only as a
+// whole word, so "Brekke" and "Daybreak" pass.
+const POSES_AS_BRAEK = [/(?<![\p{L}\p{N}])(?:braek|aexion)/u, /(?<![\p{L}\p{N}])brek(?![\p{L}\p{N}])/u];
+const CLAIMS_BRAEK = [/(?<![\p{L}\p{N}])braek/u, /(?<![\p{L}\p{N}])brek(?![\p{L}\p{N}])/u];
+
+/** Lower case, diacritics and compatibility forms removed, æ as "ae", runs of single letters joined. */
+export function foldName(value) {
+  const s = value
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/æ/g, 'ae')
+    .replace(/œ/g, 'oe')
+    .replace(/ø/g, 'o');
+  return s.replace(/(?<![\p{L}\p{N}])\p{L}(?:[\s._-]+\p{L}(?![\p{L}\p{N}])){2,}/gu, (m) => m.replace(/[\s._-]+/g, ''));
+}
 const SOFT = [
   { re: /\bair[\s-]*gap\w*/i, why: 'air-gap wording: check it describes the maker’s own setup' },
   { re: /\boffline\b/i, why: '"offline": check it is true of this signal' },
@@ -90,8 +108,8 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 /**
  * Length, text hygiene, then the claims rules by mode:
  *   'claims'  what the maker says about the work: HARD and SOFT
- *   'maker'   the maker's own name, role, organization: HARD, with the compliance pairs as SOFT,
- *             and a community maker naming BRAEK flagged
+ *   'maker'   the maker's own name, role, organization: HARD and SOFT, and a community maker
+ *             presenting as BRAEK refused (braek.ai drops it)
  *   'alt'     image descriptions: HARD only (an alt attribute is copy on braek.ai too)
  */
 function checkText(label, value, [min, max], errors, warnings, mode = 'claims', source) {
@@ -102,16 +120,32 @@ function checkText(label, value, [min, max], errors, warnings, mode = 'claims', 
   const length = [...value].length;
   if (length < min || length > max) errors.push(`${label}: ${min} to ${max} characters (it has ${length})`);
   for (const problem of textProblems(value)) errors.push(`${label}: ${problem}`);
-  for (const rule of HARD) {
-    if (!rule.re.test(value)) continue;
-    if (mode === 'maker' && rule.compliance) warnings.push(`${label}: ${rule.why}; check it is a job title, not a claim`);
-    else errors.push(`${label}: ${rule.why}`);
-  }
+  for (const { re, why } of HARD) if (re.test(value)) errors.push(`${label}: ${why}`);
   if (mode === 'alt') return;
   for (const { re, why } of SOFT) if (re.test(value)) warnings.push(`${label}: ${why}`);
-  if (mode === 'maker' && source === 'community' && /\bbraek\b/i.test(value)) {
-    warnings.push(`${label}: names BRAEK; check the maker is not presenting as the BRAEK team`);
+  if (mode === 'maker' && source !== 'team') {
+    const folded = foldName(value);
+    const rules = label === 'maker.role' ? CLAIMS_BRAEK : POSES_AS_BRAEK;
+    if (rules.some((re) => re.test(folded))) {
+      errors.push(
+        label === 'maker.role'
+          ? `${label}: a community role may not claim BRAEK (braek.ai withholds it); "AEXION user" is fine`
+          : `${label}: a community maker may not be named or organised as BRAEK or AEXION (braek.ai withholds it)`,
+      );
+    }
   }
+}
+
+/** A link-like field ("link", "download"): an object with an https url and an optional label. */
+function checkLinkObject(field, value, errors, warnings) {
+  if (value === undefined) return;
+  if (!isObject(value)) {
+    errors.push(`${field}: an object with a "url"`);
+    return;
+  }
+  for (const key of Object.keys(value)) if (!LINK_KEYS.has(key)) errors.push(`${field}: unknown field "${key}"`);
+  errors.push(...urlProblems(`${field}.url`, value.url));
+  if (value.label !== undefined) checkText(`${field}.label`, value.label, LIMITS.label, errors, warnings);
 }
 
 /** Errors for one URL a signal links to: https only, no credentials, a real host name. */
@@ -224,15 +258,8 @@ export function signalProblems(signal, ctx) {
     if (signal.maker.url !== undefined) errors.push(...urlProblems('maker.url', signal.maker.url));
   }
 
-  if (signal.link !== undefined) {
-    if (!isObject(signal.link)) {
-      errors.push('link: an object with a "url"');
-    } else {
-      for (const key of Object.keys(signal.link)) if (!LINK_KEYS.has(key)) errors.push(`link: unknown field "${key}"`);
-      errors.push(...urlProblems('link.url', signal.link.url));
-      if (signal.link.label !== undefined) checkText('link.label', signal.link.label, LIMITS.label, errors, warnings);
-    }
-  }
+  checkLinkObject('link', signal.link, errors, warnings);
+  checkLinkObject('download', signal.download, errors, warnings);
 
   const images = ctx.images ?? [];
   if (images.length && !isObject(signal.alt)) {
