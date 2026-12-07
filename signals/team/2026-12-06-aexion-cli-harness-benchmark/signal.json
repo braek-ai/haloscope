@@ -19,6 +19,10 @@
     "url": "https://github.com/braek-ai/benchmarks/tree/main/aexion-cli-harness-benchmark",
     "label": "Read the report and code"
   },
+  "download": {
+    "url": "https://github.com/braek-ai/benchmarks/raw/main/aexion-cli-harness-benchmark/results/benchmark_comparison_report_strata.pdf",
+    "label": "Download the full report (PDF)"
+  },
   "alt": {
     "cover": "Report page 3: bar chart of average web-app quality scores for AEXION-CLI, opencode and pi on three local models, above a table of tasks passed and scores",
     "preview-1": "Report page 5: tasks passed per harness on Qwen3.8-Flash-Next, task by task, AEXION-CLI 14 of 14, opencode 13 and pi 12, with times",
