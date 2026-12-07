@@ -62,7 +62,10 @@ const INDEX_HTML = `<!doctype html>
 </html>
 `;
 
-const linkEntry = (value) => (value ? { url: value.url, label: value.label ?? null } : null);
+// Addresses go out normalised (lower-case host, resolved path), the form braek.ai shows; the rules
+// have already checked each one.
+const href = (url) => (url ? new URL(url).href : null);
+const linkEntry = (value) => (value ? { url: href(value.url), label: value.label ?? null } : null);
 
 /**
  * One feed item from a checked signal and its encoded images. braek.ai reads these fields
@@ -89,7 +92,7 @@ export function feedEntry({ folder, signal, cover, previews }) {
       role: signal.maker.role ?? null,
       organization: signal.maker.organization ?? null,
       sector: signal.maker.sector ?? null,
-      url: signal.maker.url ?? null,
+      url: href(signal.maker.url),
     },
     link: linkEntry(signal.link),
     download: linkEntry(signal.download),

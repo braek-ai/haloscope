@@ -102,6 +102,8 @@ Sending a signal means you accept [TERMS.md](TERMS.md). The code here is MIT. Th
 
 **Featuring a team signal:** set `"featured": true` on it, and `false` on the one it replaces.
 
+**Renaming a signal folder:** the check sees a rename as a new signal. Give the renamed folder the next free number, and add the old number to `retired.json` in the same pull request.
+
 **Takedown:**
 - Delete the folder, add its number to `retired.json`, and merge.
 - If a pull request held something confidential, close it without quoting it, and ask GitHub Support to remove the pull request's refs.

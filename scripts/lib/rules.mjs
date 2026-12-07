@@ -153,6 +153,9 @@ export function urlProblems(label, value) {
   if (typeof value !== 'string') return [`${label}: must be text`];
   if (value.length > MAX_URL) return [`${label}: at most ${MAX_URL} characters`];
   if (/\s/.test(value) || textProblems(value).length) return [`${label}: remove spaces and special characters`];
+  // The URL parser also reads "https:example.com", "https:\\example.com" and "HTTPS://" as https;
+  // the address is written the one way the schema shows.
+  if (!value.startsWith('https://')) return [`${label}: must start with https://`];
   let url;
   try {
     url = new URL(value);
@@ -160,7 +163,6 @@ export function urlProblems(label, value) {
     return [`${label}: not a valid address`];
   }
   const problems = [];
-  if (url.protocol !== 'https:') problems.push(`${label}: must start with https://`);
   if (url.username || url.password) problems.push(`${label}: no user name or password in the address`);
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(url.hostname) || /^[\d.]+$/.test(url.hostname)) problems.push(`${label}: use a domain name, not an IP address`);
   return problems;

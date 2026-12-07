@@ -25,12 +25,13 @@ const MAX_CHANGED = 30;
 
 // Everything printed can carry text from the pull request: keep it to one printable ASCII line, and
 // escape markdown in the job summary so a file name or a JSON key cannot add links, images, tables
-// or mentions there. Addresses ("https://", "www.", "x@y") and @mentions go in code spans, where
-// GitHub neither links nor mentions; clean() has already removed every backtick, so nothing can
-// close the span early.
+// or mentions there. "&" is escaped so an entity cannot spell one ("&commat;"). Addresses
+// ("https://", "www.", "x@y"), @mentions and issue references ("#1", "GH-1", "owner/repo#1") go in
+// code spans, where GitHub neither links nor mentions; clean() has already removed every backtick,
+// so nothing can close the span early.
 export const clean = (s) => String(s).replace(/[^\x20-\x7E]/g, '?').replace(/`/g, "'");
-const escape = (s) => s.replace(/[\\[\]()<>*_|#!~]/g, (c) => `\\${c}`);
-const LINKISH = /[a-z][a-z0-9+.-]*:\/\/[^\s"']*|\bwww\.[^\s"']*|[\w.+-]*@[^\s"']*/gi;
+const escape = (s) => s.replace(/[\\[\]()<>*_|#!~&]/g, (c) => (c === '&' ? '&amp;' : `\\${c}`));
+const LINKISH = /[a-z][a-z0-9+.-]*:\/\/[^\s"']*|\bwww\.[^\s"']*|[\w.+-]*@[^\s"']*|[\w.-]+\/[\w.-]+#\d+|\bgh-\d+|#\d+/gi;
 export function md(s) {
   const text = clean(s);
   let out = '';
