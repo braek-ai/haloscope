@@ -24,4 +24,5 @@
 - [ ] The link goes where it says.
 - [ ] Any connection to BRAEK (employee, customer with an incentive) is stated in the summary.
 - [ ] An AEXION Cloud signal does not come from the EU, the EEA or the UK.
+- [ ] A change to a published signal comes from its maker (`git log` for the folder).
 - [ ] The check passed, and `number` is the next free one.
