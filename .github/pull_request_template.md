@@ -21,7 +21,7 @@
 - [ ] The text makes no claim about AEXION that braek.ai does not make, and no compliance claim.
 - [ ] No medical, legal or financial advice.
 - [ ] A report: three of its citations checked.
-- [ ] The link goes where it says.
+- [ ] The link goes where it says, and the download is the work itself.
 - [ ] Any connection to BRAEK (employee, customer with an incentive) is stated in the summary.
 - [ ] An AEXION Cloud signal does not come from the EU, the EEA or the UK.
 - [ ] A change to a published signal comes from its maker (`git log` for the folder).

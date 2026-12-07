@@ -96,18 +96,97 @@ test('image descriptions follow the same claims rules', () => {
   assert.ok(errorsFor({ alt: { cover: 'The first page of the Axion report' } }).length);
 });
 
-test('a maker’s own job title may name a framework; the reviewer sees it', () => {
-  const { errors, warnings } = signalProblems({ ...valid(), maker: { name: 'Sam Rivera', role: 'HIPAA Compliance Officer' } }, ctx);
-  assert.deepEqual(errors, []);
-  assert.ok(warnings.some((w) => w.startsWith('maker.role')));
+// braek.ai drops a signal whose maker fields break these rules (website/src/features/haloscope/
+// signals.ts, parseSignal), so the check refuses them: a warning would let a signal merge and
+// never appear.
+const makerErrors = (maker, source = 'community') => signalProblems({ ...valid(), maker: { name: 'Sam Rivera', ...maker } }, { ...ctx, source }).errors;
+
+test('a compliance phrase in the maker’s name, role or organization is refused, as on braek.ai', () => {
+  assert.ok(makerErrors({ role: 'HIPAA Compliance Officer' }).some((e) => e.startsWith('maker.role')));
+  assert.ok(makerErrors({ organization: 'GDPR Certified Consulting' }).some((e) => e.startsWith('maker.organization')));
+  assert.ok(makerErrors({ name: 'SOC 2 Sam' }).some((e) => e.startsWith('maker.name')));
+  assert.ok(makerErrors({ organization: 'HIPAA-ready Clinics' }).length);
+  assert.ok(makerErrors({ role: 'HIPAA Compliance Officer' }, 'team').length, 'in every source');
+  assert.deepEqual(makerErrors({ role: 'Practice manager', organization: 'Rivera Family Clinic' }), []);
 });
 
-test('a community maker naming BRAEK, or text naming a framework, is flagged for the reviewer', () => {
-  assert.ok(signalProblems({ ...valid(), maker: { name: 'BRAEK team' } }, ctx).warnings.length);
-  assert.deepEqual(signalProblems({ ...valid(), maker: { name: 'BRAEK team' } }, { ...ctx, source: 'team' }).warnings, []);
+test('a community maker named or organised as BRAEK or AEXION is refused, as on braek.ai', () => {
+  assert.ok(makerErrors({ name: 'BRAEK team' }).some((e) => e.startsWith('maker.name')));
+  assert.ok(makerErrors({ organization: 'AEXION Labs' }).some((e) => e.startsWith('maker.organization')));
+  assert.ok(makerErrors({ organization: 'BRAEKteam' }).length, 'at the start of a word');
+  assert.ok(makerErrors({ role: 'Founder, BRAEK' }).some((e) => e.startsWith('maker.role')));
+  assert.ok(makerErrors({ name: 'B R A E K' }).length, 'spaced-out letters');
+  assert.ok(makerErrors({ name: 'Braëk Studio' }).length, 'diacritics');
+  assert.ok(makerErrors({ name: 'BRÆK' }).length, 'ligature');
+  assert.ok(makerErrors({ name: 'Brek' }).length, 'the short spelling as a word');
+  assert.deepEqual(makerErrors({ role: 'AEXION user' }), [], 'a role may say the maker uses AEXION');
+  assert.deepEqual(makerErrors({ name: 'Daybreak Studio' }), []);
+  assert.deepEqual(makerErrors({ name: 'Ola Brekke' }), []);
+  assert.deepEqual(makerErrors({ name: 'Bob Raekelboom' }), []);
+  assert.deepEqual(makerErrors({ name: 'BRAEK team' }, 'team'), [], 'the team signs as BRAEK');
+});
+
+test('text naming a framework without a claim is flagged for the reviewer', () => {
   const { errors, warnings } = signalProblems({ ...valid(), summary: 'Notes for a clinic getting ready for a HIPAA risk review.' }, ctx);
   assert.deepEqual(errors, []);
   assert.ok(warnings.some((w) => w.includes('framework')));
+});
+
+// The site's claims list (CLAIMS in website/src/features/haloscope/signals.ts on braek-ai/BRAEK
+// staging): anything it withholds must fail here first.
+test('every claim braek.ai withholds is refused here', () => {
+  const withheld = [
+    'Built for our SOC II audit last spring.',
+    'Ready for a SOC 3 report next quarter.',
+    'Our SOC type 2 evidence, gathered by AEXION.',
+    'The SOC audit binder, put together by AEXION.',
+    'A guaranty that every clause was checked.',
+    'Every figure guarantied by a second pass.',
+    'A HIPAA-ready intake form for our clinic.',
+    'A GDPR safe export of the customer list.',
+    'A syllabus that meets FERPA for our school.',
+    'Our HITRUST validated workflow, written up.',
+    'FedRAMP authorized hosting notes for the team.',
+    'StateRAMP approved vendors, compared side by side.',
+    'A CJIS conformant evidence log for the county.',
+    'An ISO/IEC 27701 aligned privacy notice.',
+    'ISO 42001 attested model governance notes.',
+    'Policies that comply with CCPA, in plain words.',
+    'A plan audited against PCI DSS for the shop.',
+    'It runs with zero retention on every call.',
+    'Notes on our HIPPA compliance for the front desk.',
+  ];
+  for (const summary of withheld) assert.ok(errorsFor({ summary }).length, summary);
+  assert.deepEqual(errorsFor({ summary: 'Our security operations SOC report for the month.' }), []);
+});
+
+const download = (d) => errorsFor({ download: d });
+
+test('download: an https file link with an optional label, like link', () => {
+  assert.deepEqual(download({ url: 'https://example.com/full-report.pdf', label: 'Download the PDF' }), []);
+  assert.deepEqual(download({ url: 'https://example.com/full-report.pdf' }), []);
+  assert.ok(download({ url: 'http://example.com/full-report.pdf' }).some((e) => e.startsWith('download.url')), 'http');
+  assert.ok(download({ url: 'javascript:alert(1)' }).some((e) => e.startsWith('download.url')), 'javascript:');
+  assert.ok(download({ url: 'https://user:pass@example.com/a.pdf' }).length, 'credentials');
+  assert.ok(download({ url: 'https://203.0.113.9/a.pdf' }).length, 'IP address');
+  const url = (n) => `https://example.com/${'a'.repeat(n - 'https://example.com/'.length)}`;
+  assert.deepEqual(download({ url: url(300) }), []);
+  assert.ok(download({ url: url(301) }).some((e) => e.startsWith('download.url')), 'too long');
+  assert.ok(download({ label: 'Get it' }).some((e) => e.startsWith('download.url')), 'url required');
+});
+
+test('download: label 2 to 40 characters, under the same claims rules', () => {
+  const at = (label) => download({ url: 'https://example.com/a.pdf', label });
+  assert.deepEqual(at('Go'), []);
+  assert.deepEqual(at('a'.repeat(40)), []);
+  assert.ok(at('a').some((e) => e.startsWith('download.label')), 'too short');
+  assert.ok(at('a'.repeat(41)).some((e) => e.startsWith('download.label')), 'too long');
+  assert.ok(at('Guaranteed full report').some((e) => e.startsWith('download.label')), 'claims');
+});
+
+test('download: an object with url and label only', () => {
+  assert.ok(download('https://example.com/a.pdf').some((e) => e.startsWith('download')));
+  assert.ok(download({ url: 'https://example.com/a.pdf', size: '2 MB' }).some((e) => e.includes('unknown field "size"')));
 });
 
 test('outcome numbers are flagged for the reviewer, not refused', () => {
@@ -153,10 +232,68 @@ test('links are https, with a host name and no credentials', () => {
   assert.deepEqual(urlProblems('link.url', 'https://example.com/a?b=c'), []);
   assert.ok(urlProblems('link.url', 'http://example.com').length);
   assert.ok(urlProblems('link.url', 'javascript:alert(1)').length);
-  assert.ok(urlProblems('link.url', 'https://user:pass@example.com').length);
+  assert.deepEqual(urlProblems('link.url', 'https://user:pass@example.com'), ['link.url: no user name or password in the address']);
+  assert.deepEqual(urlProblems('link.url', 'https://user@example.com'), ['link.url: no user name or password in the address']);
   assert.ok(urlProblems('link.url', 'https://203.0.113.9/file').length);
   assert.ok(urlProblems('link.url', 'https://localhost/file').length);
   assert.ok(urlProblems('link.url', 'https://example.com/a b').length);
+});
+
+test('a link is written https:// exactly, as the schema says', () => {
+  // The URL parser accepts all of these as https; the raw text must still start with "https://".
+  for (const url of ['https:example.com', 'https:/example.com', 'https:\\\\example.com\\a', 'HTTPS://example.com', 'Https://example.com', ' https://example.com']) {
+    assert.ok(urlProblems('link.url', url).length, url);
+    assert.ok(errorsFor({ link: { url } }).some((e) => e.startsWith('link.url')), `link ${url}`);
+    assert.ok(errorsFor({ download: { url } }).some((e) => e.startsWith('download.url')), `download ${url}`);
+    assert.ok(errorsFor({ maker: { name: 'Sam Rivera', url } }).some((e) => e.startsWith('maker.url')), `maker ${url}`);
+  }
+  assert.deepEqual(urlProblems('link.url', 'https://Example.com/A?b=C'), []);
+});
+
+test('the address shows the host it goes to', () => {
+  // Each of these reads as one host in the text and another (or the same, hidden) to the parser.
+  for (const url of [
+    'https://evil.com\\@example.com/',
+    'https://example.com\\@evil.com',
+    'https://example.com\\a',
+    'https://example.com/a\\b',
+    'https:////example.com',
+    'https://@example.com',
+    'https://ex%61mple.com',
+    'https://evil%2ecom/',
+    'https://ex。ample.com',
+    'https://example.com:443/a',
+  ]) {
+    assert.ok(urlProblems('link.url', url).length, url);
+    assert.ok(errorsFor({ download: { url } }).some((e) => e.startsWith('download.url')), `download ${url}`);
+    assert.ok(errorsFor({ maker: { name: 'Sam Rivera', url } }).some((e) => e.startsWith('maker.url')), `maker ${url}`);
+  }
+  assert.deepEqual(urlProblems('link.url', 'https://Example.COM/x'), []);
+  assert.deepEqual(urlProblems('link.url', 'https://example.com?q=1'), []);
+  assert.deepEqual(urlProblems('link.url', 'https://example.com#top'), []);
+  assert.deepEqual(urlProblems('link.url', 'https://example.com:8443/a'), []);
+  assert.deepEqual(urlProblems('link.url', 'https://example.com/a\\b'.replace('\\', '%5C')), []);
+  // Look-alike letters from other scripts are the reviewer's to catch, here as on braek.ai.
+  assert.deepEqual(urlProblems('link.url', 'https://еxample.com/'), []);
+});
+
+test('the published address stays within 300 characters', () => {
+  const raw = `https://example.com/${'é'.repeat(280)}`;
+  assert.equal([...raw].length, 300);
+  assert.ok(new URL(raw).href.length > 300);
+  for (const field of ['link', 'download']) {
+    assert.ok(errorsFor({ [field]: { url: raw } }).some((e) => e.startsWith(`${field}.url`)), field);
+  }
+  assert.ok(errorsFor({ maker: { name: 'Sam Rivera', url: raw } }).some((e) => e.startsWith('maker.url')));
+  const ascii = `https://example.com/${'a'.repeat(280)}`;
+  assert.equal(new URL(ascii).href.length, 300);
+  assert.deepEqual(urlProblems('link.url', ascii), []);
+  // And the text itself: an address whose path folds away ("a/../") is still too long to write.
+  const folding = `https://example.com/${'a/../'.repeat(60)}x`;
+  assert.ok(folding.length > 300 && new URL(folding).href.length <= 300);
+  for (const field of ['link', 'download']) {
+    assert.ok(errorsFor({ [field]: { url: folding } }).some((e) => e.startsWith(`${field}.url`)), `${field} raw length`);
+  }
 });
 
 test('numbers are unique, never retired, and the next one is max + 1', () => {
