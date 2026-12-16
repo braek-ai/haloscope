@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../schema/signal.schema.json",
+  "number": 3,
+  "title": "A Linux book and write-up, from brief to course",
+  "type": "book",
+  "summary": "A 20-chapter Linux ebook, a 732-page study guide knowledge base and ten guided prompts.",
+  "brief": "Ask AEXION for a Linux content brief, use it to generate a 20-chapter ebook, attach a 732-page study guide as a knowledge base, and turn the goal into ten numbered JSON prompts for a guided course.",
+  "edition": "cloud",
+  "feature": "books",
+  "size": "20 chapters",
+  "edited": false,
+  "made": "2026-12-16",
+  "maker": {
+    "name": "Youssef Amr",
+    "role": "Software engineer",
+    "sector": "software"
+  },
+  "alt": {
+    "cover": "The title page of a 20-chapter Linux ebook, a dark card reading Linux Mastery from A to Z."
+  },
+  "terms": "haloscope-terms-v1"
+}
