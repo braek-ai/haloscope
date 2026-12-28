@@ -1,0 +1,27 @@
+{
+  "$schema": "../../../schema/signal.schema.json",
+  "number": 3,
+  "title": "Linux Mastery from A to Z: a complete book",
+  "type": "book",
+  "summary": "A full book that takes a beginner from the first shell command to running services, written for anyone new to Linux.",
+  "brief": "Linux from first principles to production mastery",
+  "edition": "cloud",
+  "feature": "books",
+  "size": "1 PDF",
+  "edited": false,
+  "model": "hosted",
+  "made": "2026-12-28",
+  "maker": {
+    "name": "Youssef Azim",
+    "sector": "software"
+  },
+  "link": {
+    "url": "https://github.com/youssefazim21/Linux-Mastery-from-A-to-Z",
+    "label": "Read the book"
+  },
+  "download": {
+    "url": "https://github.com/youssefazim21/Linux-Mastery-from-A-to-Z/raw/main/Linux_Mastery_from_A_to_Z-507cfff1.pdf",
+    "label": "Download the book (PDF)"
+  },
+  "terms": "haloscope-terms-v1"
+}
