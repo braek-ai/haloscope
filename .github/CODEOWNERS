@@ -1,4 +1,4 @@
 # A maintainer reviews every change before it is merged, and a merge to main publishes to
 # braek.ai/haloscope. scripts/check-pr.mjs also reads this file: only these maintainers may change
-# signals/team/ or anything outside signals/.
+# anything outside signals/. Team members in .github/TEAM_AUTHORS may also send signals to signals/team/.
 * @hazemawadalla @r4insongs

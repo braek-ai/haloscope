@@ -100,6 +100,10 @@ Sending a signal means you accept [TERMS.md](TERMS.md). The code here is MIT. Th
 - braek.ai serves the feed from `/haloscope-data/` and caches it for five minutes.
 - A signal that fails the rules stops the build, and the live feed stays as it was.
 
+**Letting a team member send team signals:**
+- Add their GitHub login to `.github/TEAM_AUTHORS`. They fork and open a pull request as above, with the folder in `signals/team/`; a maintainer still reviews and merges it.
+- braek.ai shows a team signal under the community until the site lists its number (`website/src/features/haloscope/seed.ts` in braek-ai/BRAEK, `TEAM_SIGNALS` and `SEED_FEED`) and that change is deployed. Deploy it soon after the merge.
+
 **Featuring a team signal:** set `"featured": true` on it, and `false` on the one it replaces.
 
 **Renaming a signal folder:** the check sees a rename as a new signal. Give the renamed folder the next free number, and add the old number to `retired.json` in the same pull request.

@@ -1,0 +1,5 @@
+# BRAEK team members who may send signals to signals/team/: one GitHub login per line.
+# They are not maintainers. The check lets each of their pull requests add or edit one signal folder
+# and nothing else, a maintainer (CODEOWNERS) still reviews and merges it, and only maintainers
+# feature or remove a signal. Read by scripts/check-pr.mjs from the base branch, never from a pull request.
+youssefazim-ops
