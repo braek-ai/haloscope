@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEPENDABOT, checkPullRequest, md, summary } from '../check-pr.mjs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEPENDABOT, checkPullRequest, md, summary, teamAuthorsFrom } from '../check-pr.mjs';
 import { TERMS_VERSION } from '../lib/rules.mjs';
 
 // The pull-request check, run against a fake GitHub API: no network, no token.
@@ -272,4 +275,45 @@ test('one signal per pull request from outside the team', async () => {
   assert.ok(outsider.errors.includes('send one signal per pull request'), outsider.errors.join('\n'));
   const maintainer = await run({ author: MAINTAINER, api: fakeApi(files, head) });
   assert.deepEqual(maintainer.errors, []);
+});
+
+const AUTHOR = 'team-author';
+const TEAM_NEW = 'signals/team/2026-12-05-linux-book';
+const teamRun = (opts) => run({ author: AUTHOR, teamAuthors: [AUTHOR], baseFolders: baseTeam1(), ...opts });
+
+test('a team author may add one signal to signals/team/, whatever the case of the login', async () => {
+  const api = () => fakeApi([`${TEAM_NEW}/signal.json`], { [TEAM_NEW]: signal(2) });
+  assert.deepEqual(await teamRun({ api: api() }), { errors: [], warnings: [], notes: [] });
+  assert.deepEqual((await teamRun({ author: 'Team-Author', api: api() })).errors, []);
+});
+
+test('a team author is not a maintainer: no other file, no second signal, no removal', async () => {
+  for (const path of ['.github/CODEOWNERS', '.github/TEAM_AUTHORS', 'scripts/check-pr.mjs', 'signals/team/README.md']) {
+    const result = await teamRun({ api: fakeApi([`${TEAM_NEW}/signal.json`, path], { [TEAM_NEW]: signal(2) }) });
+    assert.ok(result.errors.some((e) => e.includes(path)), path);
+  }
+  const two = await teamRun({ api: fakeApi([`${TEAM_NEW}/signal.json`, `${COMMUNITY}/signal.json`], { [TEAM_NEW]: signal(2), [COMMUNITY]: signal(3) }) });
+  assert.ok(two.errors.some((e) => e.includes('one signal per pull request')));
+  const removed = await teamRun({ api: fakeApi([`${TEAM_1}/signal.json`]) });
+  assert.ok(removed.errors.some((e) => e.includes('only maintainers remove signals')));
+});
+
+test('a team author changing a published team signal is flagged, and only maintainers feature one', async () => {
+  const edit = await teamRun({ api: fakeApi([`${TEAM_1}/signal.json`], { [TEAM_1]: signal(1) }) });
+  assert.deepEqual(edit.errors, []);
+  assert.ok(edit.warnings.some((w) => w.includes('changes a published signal')));
+  const featured = await teamRun({ api: fakeApi([`${TEAM_NEW}/signal.json`], { [TEAM_NEW]: signal(2, { featured: true }) }) });
+  assert.ok(featured.errors.some((e) => e.includes('only maintainers feature a signal')), featured.errors.join('\n'));
+});
+
+test('TEAM_AUTHORS: one login per line, comments ignored, no file means nobody', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'haloscope-'));
+  try {
+    const file = join(dir, 'TEAM_AUTHORS');
+    assert.deepEqual(teamAuthorsFrom(file), []);
+    writeFileSync(file, '# @not-me\n@Team-Author\r\nother-1 # a note about @someone\n\ntwo words\n@org/team\n');
+    assert.deepEqual(teamAuthorsFrom(file), ['team-author', 'other-1']);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });

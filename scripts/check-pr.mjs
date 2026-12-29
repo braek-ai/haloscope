@@ -8,7 +8,9 @@
 // Rules on top of the per-signal ones:
 //   - a pull request from outside the team adds or changes one folder in signals/community/ and
 //     touches nothing else;
-//   - signals/team/ and everything outside signals/ are for the maintainers named in CODEOWNERS;
+//   - a team member named in .github/TEAM_AUTHORS may do the same in signals/team/, but not feature
+//     a signal;
+//   - everything else, in signals/ or outside it, is for the maintainers named in CODEOWNERS;
 //   - a new signal takes the next free number; an existing signal keeps its number.
 //
 // checkPullRequest() takes the GitHub API as a function, so scripts/tests/check-pr.test.mjs runs it
@@ -80,9 +82,23 @@ export function maintainersFrom(file) {
 }
 
 /**
+ * The team members' logins (lower case) from .github/TEAM_AUTHORS: one per line, "@" optional, "#"
+ * starts a comment. A line that is not one login names nobody.
+ */
+export function teamAuthorsFrom(file) {
+  if (!existsSync(file)) return [];
+  const logins = new Set();
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = /^@?([A-Za-z0-9-]+)$/.exec(line.replace(/#.*/, '').trim());
+    if (m) logins.add(m[1].toLowerCase());
+  }
+  return [...logins];
+}
+
+/**
  * Check one pull request: { errors, warnings, notes }.
- * options: { api(path, accept), repo, prNumber, author, maintainers, baseFolders, retired,
- *            termsVersion?, now? }. `baseFolders` and `retired` are the base branch's signal folders
+ * options: { api(path, accept), repo, prNumber, author, maintainers, teamAuthors, baseFolders,
+ *            retired, termsVersion?, now? }. `baseFolders` and `retired` are the base branch's signal folders
  * (scripts/lib/signals.mjs loadFolders) and retired numbers. A failure part-way keeps what was found.
  */
 export async function checkPullRequest(options) {
@@ -95,9 +111,10 @@ export async function checkPullRequest(options) {
   return result;
 }
 
-async function inspect({ api, repo, prNumber, author = '', maintainers = [], baseFolders = [], retired = [], termsVersion = TERMS_VERSION, now = new Date() }, result) {
+async function inspect({ api, repo, prNumber, author = '', maintainers = [], teamAuthors = [], baseFolders = [], retired = [], termsVersion = TERMS_VERSION, now = new Date() }, result) {
   const { errors, warnings, notes } = result;
   const isMaintainer = maintainers.includes(author.toLowerCase());
+  const isTeam = isMaintainer || teamAuthors.includes(author.toLowerCase());
 
   const pr = await api(`/repos/${repo}/pulls/${prNumber}`);
   const changed = [];
@@ -137,10 +154,15 @@ async function inspect({ api, repo, prNumber, author = '', maintainers = [], bas
     return raw ? parseSignal(raw).signal?.number : undefined;
   };
   const baseNumbers = new Map(baseFolders.map((f) => [f.path, numberOf(f)]));
+  const isFeatured = (folder) => {
+    const raw = folder.files.get(SIGNAL_FILE);
+    return raw ? parseSignal(raw).signal?.featured === true : false;
+  };
+  const baseFeatured = new Set(baseFolders.filter(isFeatured).map((f) => f.path));
   const newNumbers = [];
 
   for (const [path, { source, id }] of touched) {
-    if (source === 'team' && !isMaintainer) {
+    if (source === 'team' && !isTeam) {
       errors.push(`${clean(path)}: signals/team/ is for the BRAEK team; put your signal in signals/community/`);
       continue;
     }
@@ -185,6 +207,9 @@ async function inspect({ api, repo, prNumber, author = '', maintainers = [], bas
     }
     if (!isNew && !isMaintainer) {
       warnings.push(`${clean(path)}: changes a published signal; confirm the author of this pull request is its maker (git log for the folder)`);
+    }
+    if (source === 'team' && !isMaintainer && checked.signal?.featured === true && !baseFeatured.has(path)) {
+      errors.push(`${clean(path)}: featured: only maintainers feature a signal; leave it out`);
     }
     const number = checked.signal?.number;
     if (!Number.isInteger(number)) continue;
@@ -233,6 +258,7 @@ async function cli() {
       prNumber: PR_NUMBER,
       author: PR_AUTHOR,
       maintainers: maintainersFrom(join(root, '.github', 'CODEOWNERS')),
+      teamAuthors: teamAuthorsFrom(join(root, '.github', 'TEAM_AUTHORS')),
       baseFolders: loadFolders(root).folders,
       retired: loadRetired(root),
     });
