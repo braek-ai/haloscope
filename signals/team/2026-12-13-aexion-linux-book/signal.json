@@ -1,0 +1,28 @@
+{
+  "$schema": "../../../schema/signal.schema.json",
+  "number": 3,
+  "title": "Linux Mastery from A to Z: a complete book",
+  "alt": { "cover": "Book cover and the table of contents." },
+  "type": "book",
+  "summary": "A 20-chapter book that teaches Linux to experienced software engineers, from the shell and permissions to debugging production.",
+  "brief": "Linux from first principles to production mastery",
+  "edition": "cloud",
+  "feature": "books",
+  "size": "158 pages",
+  "edited": false,
+  "model": "hosted",
+  "made": "2026-12-13",
+  "maker": {
+    "name": "Youssef Azim",
+    "sector": "software"
+  },
+  "link": {
+    "url": "https://github.com/youssefazim-ops/Linux-book.git",
+    "label": "Read the book"
+  },
+  "download": {
+    "url": "https://raw.githubusercontent.com/youssefazim-ops/Linux-book/main/Linux_Mastery_from_A_to_Z-V1.pdf",
+    "label": "Download the book (PDF)"
+  },
+  "terms": "haloscope-terms-v1"
+}
