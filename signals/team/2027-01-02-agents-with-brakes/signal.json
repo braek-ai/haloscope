@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../schema/signal.schema.json",
+  "number": 4,
+  "title": "Agents With Brakes",
+  "type": "book",
+  "summary": "A ten-chapter field manual for engineers and security leads on deploying tool-using AI agents without losing data, credentials, or uptime.",
+  "brief": "Ten chapters on shipping tool-using AI agents without losing your data, your credentials or your weekend. Show the arithmetic. Cite every number with its source and date. Say plainly when a control is theatre, and when the right answer is \"don't do this.\"",
+  "edition": "cloud",
+  "feature": "books",
+  "size": "69 pages",
+  "edited": false,
+  "made": "2026-12-25",
+  "maker": {
+    "name": "BRAEK team",
+    "sector": "software"
+  },
+  "download": {
+    "url": "https://github.com/braek-ai/haloscope/releases/download/signal-004/agents-with-brakes.pdf",
+    "label": "Download the work (PDF)"
+  },
+  "alt": {
+    "cover": "The first page of the work beside pages 2 and 5"
+  },
+  "terms": "haloscope-terms-v1"
+}
